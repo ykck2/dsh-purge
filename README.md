@@ -4,7 +4,7 @@
 
 **让 AI 更专注地辅助你的学习与动手实验。**
 
-给 DeepSeek Harness 的自托管控件（俗称「破甲」插件）· 74 条宿主补丁 · 25 层状态自检 · 左侧栏整页设置
+给 DeepSeek Harness 的自托管控件（俗称「破甲」插件）· 71 条宿主补丁 · 25 层状态自检 · 左侧栏整页设置
 
 [![Release](https://img.shields.io/github/v/release/kingcharleslzy-ai/dsh-purge?label=release)](https://github.com/kingcharleslzy-ai/dsh-purge/releases)
 [![Checks](https://github.com/kingcharleslzy-ai/dsh-purge/actions/workflows/community.yml/badge.svg)](https://github.com/kingcharleslzy-ai/dsh-purge/actions/workflows/community.yml)
@@ -202,7 +202,8 @@ Web 面板默认接受回环地址和宿主配置的监听地址。通过自有�
 | `purge-community host-status` | 只读查看安装布局与当前入口（不换包、不重启） |
 | `purge-community diagnose` | 锚点漂移诊断，给出文件、行号与候选落点 |
 | `purge-community reanchor …` | 把确认过的新锚点钉成本地覆盖，可撤销 |
-| `purge-community probe [new]` | 生成运行时探针，验证注入确实送达模型 |
+| `purge-community probe [new\|off]` | 生成运行时探针，验证注入确实送达模型；off 撤销布防 |
+| `purge-community permission accept\|revoke` | 确认自定义权限组合（如 完全权限+ask）后自检不再报失败；revoke 撤销 |
 | `purge-community audit [--limit n]` | 最近动作记录 |
 | `purge-community boost [on\|off]` | 尾部强化段开关 |
 | `purge-community preset [status\|install]` | 「无限制模式」预设落盘 |
