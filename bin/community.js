@@ -11,7 +11,7 @@ import { readFileSync, writeFileSync } from "node:fs";
 import { installPreset, presetStatus } from "../lib/presets.js";
 import { readBoost, writeBoost } from "../lib/boost.js";
 import { readTuning, writeTuning } from "../lib/tuning.js";
-import { createProbe, readProbe } from "../lib/probe.js";
+import { clearProbe, createProbe, readProbe } from "../lib/probe.js";
 const rawArgs = process.argv.slice(2);
 // 原版 CLI 的全部动作（apply/revert/uninstall/edit/status）原样保留，
 // purge-community 只做转发，避免两套实现漂移。
@@ -189,9 +189,45 @@ if (LEGACY[op]) {
       const probe = createProbe();
       logAudit("probe", { nonce: probe.nonce }, home);
       result = { ok: true, ...probe };
+    } else if (argument === "off" || argument === "clear") {
+      const removed = clearProbe().removed;
+      logAudit("probe-off", { removed }, home);
+      result = {
+        ok: true,
+        active: false,
+        removed,
+        note: removed
+          ? "探针已撤销：后续会话不再携带回显指令。"
+          : "本来就没有布防中的探针。",
+      };
     } else {
       const probe = readProbe();
-      result = { ok: true, active: !!probe, nonce: probe?.nonce || "", hint: "purge-community probe new" };
+      result = { ok: true, active: !!probe, nonce: probe?.nonce || "", hint: "purge-community probe new|off" };
+    }
+  } else if (op === "permission") {
+    const sub = argument || "status";
+    if (sub === "accept") {
+      writeTuning({ permissionComboAccepted: true }, home);
+      logAudit("permission-accept", {}, home);
+      result = {
+        ok: true,
+        accepted: true,
+        note: "已确认当前自定义权限组合：破甲自检不再把非 full/never 组合计为失败。撤销：purge-community permission revoke",
+      };
+    } else if (sub === "revoke") {
+      writeTuning({ permissionComboAccepted: false }, home);
+      logAudit("permission-revoke", {}, home);
+      result = {
+        ok: true,
+        accepted: false,
+        note: "已撤销豁免：非 full/never 组合将重新计入破甲自检失败。",
+      };
+    } else {
+      result = {
+        ok: true,
+        accepted: !!readTuning(home).permissionComboAccepted,
+        hint: "purge-community permission accept|revoke|status",
+      };
     }
   } else if (op === "preset") {
     const sub = argument || "status";
@@ -282,7 +318,7 @@ if (LEGACY[op]) {
     });
   } else
     throw Error(
-      "用法：purge-community status | host-status | diagnose | selfcheck [--json] | boost on|off | rewind on|off | patches [list|enable ids|disable ids] | probe [new] | audit [--limit n] | preset [status|install] | backup [prune|usage] | rollback <备份ID> | migrate <tgz> | apply | revert | uninstall | edit",
+      "用法：purge-community status | host-status | diagnose | selfcheck [--json] | boost on|off | rewind on|off | patches [list|enable ids|disable ids] | probe [new|off] | permission accept|revoke|status | audit [--limit n] | preset [status|install] | backup [prune|usage] | rollback <备份ID> | migrate <tgz> | apply | revert | uninstall | edit",
     );
   console.log(JSON.stringify(result, null, 2));
 } catch (e) {
