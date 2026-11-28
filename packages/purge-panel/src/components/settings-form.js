@@ -470,7 +470,9 @@ export function PurgifySection({
                 }),
               });
               refreshStatus();
-              if (d.restarting || d.needs_full_quit) {
+              // manualQuit = 换包助手已接管（等待完整退出/手动换包）：
+              // 不弹重启确认——此刻重启只会从旧归档启动，补丁并不生效。
+              if ((d.restarting || d.needs_full_quit) && !d.manualQuit) {
                 suppressRestartAsk.current = false;
                 setAskRestart(true);
               }

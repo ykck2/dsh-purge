@@ -239,7 +239,11 @@ export function maintenanceNotice(op, result) {
     );
   if (op === "update") {
     if (result.applied === false || result.skipped)
-      return result.note || "未安装新版本，当前安装未更新。";
+      return (
+        (result.blocked === "local-modification"
+          ? `自动更新已阻止：${result.local_modification?.warning || "当前安装包含本地修改或来源无法核实"}。`
+          : "") + (result.note || "未安装新版本，当前安装未更新。")
+      );
     if (result.applied || result.needRestart || result.restart_required) {
       const version =
         result.release?.version || result.localVersion || result.remoteVersion;
@@ -247,7 +251,10 @@ export function maintenanceNotice(op, result) {
       const cleanup = warnings.length
         ? `清理未完成（${warnings.map((w) => `${w.stage}:${w.code}`).join("，")}），残留已保留。`
         : "";
-      return `${cleanup}插件已安装${version ? "：" + version : ""}。请重启 DSH 进程；仅刷新浏览器不会加载新版后端。`;
+      const localMod = result.local_modification?.warning
+        ? `注意：${result.local_modification.warning}\n`
+        : "";
+      return `${localMod}${cleanup}插件已安装${version ? "：" + version : ""}。请重启 DSH 进程；仅刷新浏览器不会加载新版后端。`;
     }
     return result.note || "更新请求已完成，请刷新状态核对安装结果。";
   }
