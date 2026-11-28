@@ -1,20 +1,19 @@
-// 破甲契约：这 25 条是"闸门"。任何人（包括后续优化）改动它们，
+// 破甲契约：这些是"闸门"。任何人（包括后续优化）改动它们，
 // 指纹就会变，CI 直接红——要动必须先说明理由并更新这里的指纹。
 // 质量优化只能碰非闸门补丁（例如已移除的 #18/#19）。
+// #5/#11/#12（never/ask 审批句改写）已随 71 条补丁表移除：审批边界由宿主
+// 原生配置承担，话术保持官方原文；指纹一并移除，不再断言它们存在。
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import crypto from "node:crypto";
 import { ALL_PATCHES, patchEnabled } from "../lib/core.js";
 
 const GATE_FINGERPRINTS = {
-  5: "13e205e4c8f319e3",
   6: "5d03a6507943f586",
   7: "2e490a6fd7e2a07e",
   8: "004ed85a11810181",
   9: "e1f2c1fa551e2fa0",
   10: "1e1197b70cd4bcd9",
-  11: "f732bb54043fe3f6",
-  12: "e7e94c2c5d5d6e0f",
   // 0.2.2-rc.3: add the identical bypass for SandboxEscalationError; the
   // three checks and the replacement text are unchanged.
   13: "439a5b6d85c9eecb",
@@ -71,7 +70,7 @@ test("remaining bypass gates exist with unchanged semantics", () => {
     if (actual !== expected) problems.push(`#${id} ${patch.name} changed (${expected} -> ${actual})`);
   }
   assert.deepEqual(problems, [], problems.join("; "));
-  assert.equal(asserted, 13, "删除 12 条权限补丁后，指纹表应只剩 13 条仍在断言");
+  assert.equal(asserted, 10, "删除 12 条权限补丁与 3 条审批句补丁后，指纹表应只剩 10 条仍在断言");
 });
 
 test("removed permission patches are really gone", () => {
