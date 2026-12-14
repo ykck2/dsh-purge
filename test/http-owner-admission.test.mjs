@@ -168,3 +168,115 @@ test('a delayed or reloaded owner service uses one subscription and no root fall
   attach({connection:{admit:()=>({peer:{principal:{kind:'operator'}}})}});check(403);
   assert.equal(count,1);
 });
+
+test("the web child prepares its own owner service before the first config read", async () => {
+  for (const enabled of [false, true]) {
+    const routes = new Map();
+    let subscribe, stop;
+    const host = {
+      webServer: {
+        host:"localhost",
+        register(spec) { routes.set(spec.path,spec); return () => routes.delete(spec.path); },
+      },
+      effect(fn) { stop = fn(); },
+      inject(names, fn) {
+        assert.deepEqual(names, ["connection","connection.authentication"]);
+        subscribe = fn;
+      },
+    };
+    // The plugin and the route handler run on different Cordis contexts.
+    // Like Cordis, attach the child service *after* mount, never on demand.
+    const ctx = {inject(names,fn) {
+      assert.deepEqual(names, ["webServer"]);
+      fn(host);
+    }};
+    installWebServer(ctx, {enabled});
+    assert.equal(typeof subscribe, "function");
+    const detach = subscribe({connection:{admit:owner}});
+    const read = async () => {
+      const res = response();
+      await routes.get("/dsh-purge/inject-config").handler(
+        {method:"GET",headers:{host:"localhost"}},res);
+      return res;
+    };
+    const first = await read();
+    assert.equal(first.status,200);
+    assert.equal(JSON.parse(first.body).config.enabled,enabled);
+    detach();
+    assert.equal((await read()).status,503);
+    stop();
+    assert.equal(routes.size,0);
+  }
+});
+
+test("injection off retains guarded panel routes across owner config reloads", async () => {
+  let active = false, saved = {enabled:false, custom:"kept"};
+  const routes = new Map(), entry = {options:{name:"dsh-purge-community"}};
+  const ctx = {
+    webServer:{host:"localhost",register(spec){routes.set(spec.path,spec);return ()=>routes.delete(spec.path);}},
+    get(name) { return {
+      connection:{admit:()=>active ? owner() : {rejection:401}},
+      loader:{entries:()=>[entry]},
+      configEditor:{entries:()=>[entry],async edit(which,update){assert.equal(which,entry);saved=update(saved);}},
+    }[name]; },
+    inject(names,fn){fn(ctx);}, effect(fn){ctx.dispose=fn();},
+  };
+  installWebServer(ctx,saved);
+  const url = '/dsh-purge/inject-config';
+  const initialRoutes = [...routes.keys()].sort();
+  for (const path of [url, "/dsh-purge/status", "/dsh-purge/override", "/dsh-purge/skills", "/dsh-purge/rules"]) {
+    assert.ok(routes.has(path), path);
+    const res = response();
+    await routes.get(path).handler({method:"GET", headers:{host:"localhost"}}, res);
+    assert.equal(res.status, 401, path);
+  }
+  async function toggle(enabled) {
+    const req = Object.assign(Readable.from([Buffer.from(JSON.stringify({enabled}))]),{
+      url, method:'POST',headers:{host:'localhost'},socket:{remoteAddress:'127.0.0.1'},
+    });
+    const res = response();
+    await routes.get(url).handler(req,res);
+    return res.status;
+  }
+  assert.equal(await toggle(true),401);
+  assert.equal(saved.enabled,false);
+  active = true;
+  assert.equal(await toggle(true),200);
+  assert.deepEqual(saved,{enabled:true,custom:'kept'});
+  ctx.dispose();
+  assert.equal(routes.size,0);
+  installWebServer(ctx,saved);
+  assert.deepEqual([...routes.keys()].sort(), initialRoutes);
+  assert.equal(await toggle(false),200);
+  assert.deepEqual(saved,{enabled:false,custom:'kept'});
+  ctx.dispose();
+  assert.equal(routes.size,0);
+});
+
+test('overlapping host writes are rejected after admission and a failed Apply releases the guard',async t=>{
+  const f=fixture(t,{admit:owner});
+  const path='/dsh-purge/apply';
+  // Leave the first POST open while another tab retries. Invalid JSON stops
+  // this fixture before any real host is resolved or written.
+  const req=Object.assign(new Readable({read(){}}),{
+    method:'POST',url:path,headers:{host:'192.168.1.50:43120'},socket:{remoteAddress:'127.0.0.1'},
+  });
+  const res=response();
+  const pending=f.routes.get(path).handler(req,res);
+  try {
+    for(const url of [path,'/dsh-purge/revert','/dsh-purge/uninstall']){
+      const busy=await f.call(url);
+      assert.equal(busy.status,409);
+      assert.equal(JSON.parse(busy.body).code,'host_busy');
+    }
+    f.setConnection({admit:()=>({rejection:401})});
+    assert.equal((await f.call(path)).status,401);
+    assert.equal(f.counters().bodyReads,0);
+  } finally {
+    req.push('{');req.push(null);await pending;
+  }
+  assert.equal(res.status,500);
+  f.setConnection({admit:owner});
+  assert.equal((await f.call(path)).status,500);
+  assert.equal(f.counters().bodyReads,1);
+});
